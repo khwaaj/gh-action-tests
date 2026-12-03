@@ -1,0 +1,29 @@
+# Does time spent pending in a concurrency group (queue: max) count toward
+# the 24 hour limit for queued self-hosted jobs? See README.md.
+#
+# The job asks for a self-hosted runner label that no runner has, so it only
+# ever waits: it never runs and uses no Actions minutes.
+
+name: Queue limit test
+
+on:
+  workflow_dispatch:
+    inputs:
+      role:
+        description: 'A holds the group, B waits behind it'
+        type: choice
+        options: [A, B]
+
+run-name: Queue limit test ${{ inputs.role }}
+
+concurrency:
+  group: queue-limit-test
+  queue: max
+
+jobs:
+  wait:
+    name: Wait for a missing runner (${{ inputs.role }})
+    runs-on: [self-hosted, no-such-runner-queue-limit-test]
+    timeout-minutes: 1
+    steps:
+      - run: echo "This should never run"
