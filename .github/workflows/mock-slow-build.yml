@@ -21,6 +21,9 @@ on:
       fail:
         type: string
         default: ''
+      rerun_wait:
+        type: string
+        default: '0'
 
 permissions:
   contents: read
@@ -45,7 +48,9 @@ jobs:
         env:
           ME: '${{ inputs.track }}:slow-${{ inputs.arch }}'
           FAIL: ${{ inputs.fail }}
+          RERUN_WAIT: ${{ inputs.rerun_wait }}
         run: |
           sleep 60
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then sleep "$RERUN_WAIT"; fi
           if [ "$FAIL" = "$ME" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "::error::$ME fails on attempt 1"; exit 1; fi
           echo "$ME done, attempt $GITHUB_RUN_ATTEMPT"

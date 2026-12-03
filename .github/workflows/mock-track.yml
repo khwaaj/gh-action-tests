@@ -26,6 +26,9 @@ on:
       fail:
         type: string
         default: ''
+      rerun_wait:
+        type: string
+        default: '0'
 
 permissions:
   contents: read
@@ -76,6 +79,7 @@ jobs:
       tag: ${{ inputs.tag }}
       arch: ${{ matrix.arch }}
       fail: ${{ inputs.fail }}
+      rerun_wait: ${{ inputs.rerun_wait }}
 
   parallel:
     name: Build parallel

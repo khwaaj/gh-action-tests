@@ -20,6 +20,9 @@ on:
       fail:
         description: 'One job that fails on the first attempt only, as track:job, e.g. 2:slow-x64'
         default: ''
+      rerun_wait:
+        description: 'Seconds a slow build waits extra when it runs again in a rerun (attempt 2 and later)'
+        default: '0'
 
 run-name: Mock batch ${{ inputs.tracks }}${{ inputs.fail && format(' (fail {0})', inputs.fail) || '' }}
 
@@ -72,6 +75,7 @@ jobs:
       check_slow: ${{ matrix.check_slow }}
       check_parallel: ${{ matrix.check_parallel }}
       fail: ${{ inputs.fail }}
+      rerun_wait: ${{ inputs.rerun_wait }}
 
   summary:
     name: Summary

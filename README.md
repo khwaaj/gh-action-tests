@@ -84,3 +84,10 @@ The `fail` input makes one job fail on the first attempt only, given as
 Expected if reruns only repeat the failed job and what depends on it: track 2's
 slow x64 build and its slow checks. Anything from other tracks means the rerun
 reaches across the track matrix.
+
+`rerun_wait` makes a slow build wait that many seconds longer when it runs again
+in a rerun. A rerun keeps the run's inputs, so set it when starting the batch:
+
+```sh
+gh workflow run mock-batch.yml -f fail=2:slow-x64 -f rerun_wait=1800
+```
