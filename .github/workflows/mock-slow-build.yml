@@ -1,0 +1,51 @@
+# Mock of a build on the one shared slow machine: every track's builds line up
+# in one concurrency group for that machine.
+
+name: 'Mock: slow build'
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      track:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      arch:
+        type: string
+        required: true
+      fail:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mock-runner-${{ inputs.runner }}
+  queue: max
+
+jobs:
+  inputs:
+    name: Check the inputs
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ inputs.tag }} ${{ inputs.arch }} OK"
+
+  build:
+    needs: inputs
+    name: slow-${{ inputs.arch }} (${{ inputs.tag }}) on ${{ inputs.runner }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mock work
+        env:
+          ME: '${{ inputs.track }}:slow-${{ inputs.arch }}'
+          FAIL: ${{ inputs.fail }}
+        run: |
+          sleep 60
+          if [ "$FAIL" = "$ME" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "::error::$ME fails on attempt 1"; exit 1; fi
+          echo "$ME done, attempt $GITHUB_RUN_ATTEMPT"

@@ -1,0 +1,82 @@
+# Mock of a release batch: the same nesting, matrices, max-parallel and
+# concurrency groups as the real batch, with jobs that only wait. See README.md.
+#
+#   mock-batch.yml        plan, one mock-track.yml per track, summary
+#   mock-track.yml        check, draft, builds and checks of one track
+#   mock-draft.yml        plan + draft (matrix)
+#   mock-linux-build.yml  plan + build (matrix, all at once)
+#   mock-slow-build.yml   inputs + build, one shared queue for all tracks
+#   mock-parallel-build.yml  inputs + cleanup + build, one queue per build
+#   mock-check.yml        linux or desktop check of one build
+
+name: 'Mock: batch'
+
+on:
+  workflow_dispatch:
+    inputs:
+      tracks:
+        description: 'Comma-separated tracks'
+        default: '1,2,3,4'
+      fail:
+        description: 'One job that fails on the first attempt only, as track:job, e.g. 2:slow-x64'
+        default: ''
+
+run-name: Mock batch ${{ inputs.tracks }}${{ inputs.fail && format(' (fail {0})', inputs.fail) || '' }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan the batch
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          TRACKS: ${{ inputs.tracks }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          matrix = []
+          for t in [t.strip() for t in os.environ['TRACKS'].split(',') if t.strip()]:
+            matrix.append({
+              'track': t,
+              'tag': f'v{t}.0.0',
+              'slow': json.dumps([{'arch': 'x64'}, {'arch': 'arm64'}]),
+              'parallel': json.dumps([{'arch': 'x64'}, {'arch': 'arm64'}]),
+              'check_slow': json.dumps(['slow-x64', 'slow-arm64']),
+              'check_parallel': json.dumps(['parallel-x64']),
+            })
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+            f.write(f'matrix={json.dumps(matrix)}\n')
+          PY
+
+  track:
+    name: Track ${{ matrix.track }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: mock-track-${{ matrix.track }}
+      queue: max
+    uses: ./.github/workflows/mock-track.yml
+    with:
+      track: ${{ matrix.track }}
+      tag: ${{ matrix.tag }}
+      slow: ${{ matrix.slow }}
+      parallel: ${{ matrix.parallel }}
+      check_slow: ${{ matrix.check_slow }}
+      check_parallel: ${{ matrix.check_parallel }}
+      fail: ${{ inputs.fail }}
+
+  summary:
+    name: Summary
+    needs: [plan, track]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "track result ${{ needs.track.result }}"

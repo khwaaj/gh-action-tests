@@ -41,3 +41,46 @@ Result:
 - B cancelled about 24 hours after it was started: time pending in the
   concurrency group counts toward the limit.
 - B cancelled about 24 hours after A was cancelled: it doesn't count.
+
+## Mock batch
+
+`.github/workflows/mock-*.yml` mirror the structure of a multi-track release
+batch with jobs that only wait: the same nesting of reusable workflows,
+matrices, `max-parallel`, `needs`/`if` conditions and concurrency groups.
+
+- `mock-batch.yml` plans the tracks and calls `mock-track.yml` once per track
+  (a matrix), then a summary.
+- `mock-track.yml` runs a check, then the draft (`mock-draft.yml`) and, after
+  it, the builds and their checks.
+- "slow" builds (`mock-slow-build.yml`) share one machine: every track's slow
+  builds and slow checks line up in the concurrency group
+  `mock-runner-slow-runner`, and each track runs its slow arches one after the
+  other (`max-parallel: 1`).
+- "parallel" builds (`mock-parallel-build.yml`) each get their own machine and
+  run at once. Linux builds (`mock-linux-build.yml`) too.
+
+Everything runs on GitHub-hosted runners, which are free for public repos.
+
+The `fail` input makes one job fail on the first attempt only, given as
+`track:job` (`check`, `draft`, `linux-x64`, `slow-arm64`, `parallel-x64`,
+`check-slow-x64` and so on), so a rerun of the failed jobs succeeds.
+
+### Rerun test
+
+1. Start a batch with a failing slow build:
+
+   ```sh
+   gh workflow run mock-batch.yml -f fail=2:slow-x64
+   ```
+
+2. When the run has finished, open it in the browser and click "Re-run failed
+   jobs". The dialog lists every job it will rerun.
+3. Compare the jobs of attempt 2 with those of attempt 1:
+
+   ```sh
+   gh api repos/{owner}/{repo}/actions/runs/<run id>/attempts/2/jobs --paginate --jq '.jobs[] | "\(.status) \(.conclusion) \(.name)"'
+   ```
+
+Expected if reruns only repeat the failed job and what depends on it: track 2's
+slow x64 build and its slow checks. Anything from other tracks means the rerun
+reaches across the track matrix.

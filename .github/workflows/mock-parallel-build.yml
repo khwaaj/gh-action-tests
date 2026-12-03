@@ -1,0 +1,63 @@
+# Mock of a build on its own fresh machine: one concurrency group per build,
+# plus a cleanup job that only runs when asked for.
+
+name: 'Mock: parallel build'
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      track:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      arch:
+        type: string
+        required: true
+      cleanup_only:
+        type: boolean
+        default: false
+      fail:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mock-parallel-build-${{ inputs.tag }}-${{ inputs.arch }}
+  queue: max
+
+jobs:
+  inputs:
+    if: ${{ !inputs.cleanup_only }}
+    name: Check the inputs
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ inputs.tag }} ${{ inputs.arch }} OK"
+
+  cleanup:
+    if: inputs.cleanup_only
+    name: Clean up ${{ inputs.runner }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo cleanup
+
+  build:
+    needs: inputs
+    if: ${{ !inputs.cleanup_only }}
+    name: parallel-${{ inputs.arch }} (${{ inputs.tag }}) on ${{ inputs.runner }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mock work
+        env:
+          ME: '${{ inputs.track }}:parallel-${{ inputs.arch }}'
+          FAIL: ${{ inputs.fail }}
+        run: |
+          sleep 45
+          if [ "$FAIL" = "$ME" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "::error::$ME fails on attempt 1"; exit 1; fi
+          echo "$ME done, attempt $GITHUB_RUN_ATTEMPT"

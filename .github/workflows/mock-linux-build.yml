@@ -1,0 +1,51 @@
+# Mock of the Linux builds of a track: plan, then all arches at once.
+
+name: 'Mock: linux build'
+
+on:
+  workflow_call:
+    inputs:
+      tracks:
+        type: string
+        required: true
+      fail:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mock-linux-build-${{ inputs.tracks }}
+  queue: max
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          TRACKS: ${{ inputs.tracks }}
+        run: |
+          echo "matrix=$(python3 -c "import json, os; print(json.dumps([{'track': t, 'tag': f'v{t}.0.0', 'arch': a} for t in os.environ['TRACKS'].split(',') for a in ('x64', 'arm64')]))")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    name: linux-${{ matrix.arch }} (${{ matrix.tag }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Mock work
+        env:
+          ME: '${{ matrix.track }}:linux-${{ matrix.arch }}'
+          FAIL: ${{ inputs.fail }}
+        run: |
+          sleep 45
+          if [ "$FAIL" = "$ME" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "::error::$ME fails on attempt 1"; exit 1; fi
+          echo "$ME done, attempt $GITHUB_RUN_ATTEMPT"

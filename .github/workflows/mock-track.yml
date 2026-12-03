@@ -1,0 +1,140 @@
+# Mock of one track of a batch, called by mock-batch.yml once per track.
+
+name: 'Mock: track'
+
+on:
+  workflow_call:
+    inputs:
+      track:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      slow:
+        type: string
+        default: '[]'
+      parallel:
+        type: string
+        default: '[]'
+      check_slow:
+        type: string
+        default: '[]'
+      check_parallel:
+        type: string
+        default: '[]'
+      fail:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check (${{ inputs.tag }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mock work
+        env:
+          ME: '${{ inputs.track }}:check'
+          FAIL: ${{ inputs.fail }}
+        run: |
+          sleep 20
+          if [ "$FAIL" = "$ME" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "::error::$ME fails on attempt 1"; exit 1; fi
+          echo "$ME done, attempt $GITHUB_RUN_ATTEMPT"
+
+  drafts:
+    name: Create or update the draft
+    needs: check
+    uses: ./.github/workflows/mock-draft.yml
+    with:
+      tracks: ${{ inputs.track }}
+      fail: ${{ inputs.fail }}
+
+  linux:
+    name: Build Linux
+    needs: drafts
+    uses: ./.github/workflows/mock-linux-build.yml
+    with:
+      tracks: ${{ inputs.track }}
+      fail: ${{ inputs.fail }}
+
+  slow:
+    name: Build slow
+    needs: drafts
+    if: ${{ inputs.slow != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(inputs.slow) }}
+    uses: ./.github/workflows/mock-slow-build.yml
+    with:
+      runner: slow-runner
+      track: ${{ inputs.track }}
+      tag: ${{ inputs.tag }}
+      arch: ${{ matrix.arch }}
+      fail: ${{ inputs.fail }}
+
+  parallel:
+    name: Build parallel
+    needs: drafts
+    if: ${{ inputs.parallel != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include: ${{ fromJSON(inputs.parallel) }}
+    uses: ./.github/workflows/mock-parallel-build.yml
+    with:
+      runner: parallel-runner
+      track: ${{ inputs.track }}
+      tag: ${{ inputs.tag }}
+      arch: ${{ matrix.arch }}
+      fail: ${{ inputs.fail }}
+
+  check-linux:
+    name: Check linux
+    needs: [drafts, linux]
+    if: ${{ !cancelled() && needs.drafts.result == 'success' }}
+    uses: ./.github/workflows/mock-check.yml
+    with:
+      track: ${{ inputs.track }}
+      tag: ${{ inputs.tag }}
+      platform: linux-x64
+      fail: ${{ inputs.fail }}
+
+  check-slow:
+    name: Check slow
+    needs: [drafts, slow]
+    if: ${{ !cancelled() && needs.drafts.result == 'success' && inputs.check_slow != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        platform: ${{ fromJSON(inputs.check_slow) }}
+    uses: ./.github/workflows/mock-check.yml
+    with:
+      track: ${{ inputs.track }}
+      tag: ${{ inputs.tag }}
+      platform: ${{ matrix.platform }}
+      runner: slow-runner
+      fail: ${{ inputs.fail }}
+
+  check-parallel:
+    name: Check parallel
+    needs: [drafts, parallel]
+    if: ${{ !cancelled() && needs.drafts.result == 'success' && inputs.check_parallel != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        platform: ${{ fromJSON(inputs.check_parallel) }}
+    uses: ./.github/workflows/mock-check.yml
+    with:
+      track: ${{ inputs.track }}
+      tag: ${{ inputs.tag }}
+      platform: ${{ matrix.platform }}
+      runner: parallel-runner
+      fail: ${{ inputs.fail }}

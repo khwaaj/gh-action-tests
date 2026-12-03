@@ -1,0 +1,58 @@
+# Mock of checking one build: on Linux, or on the build's own kind of machine.
+# A check on the slow machine lines up in the same group as the slow builds.
+
+name: 'Mock: check'
+
+on:
+  workflow_call:
+    inputs:
+      track:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+      runner:
+        type: string
+        default: ''
+      fail:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: inputs.platform == 'linux-x64'
+    name: Check linux-x64 (${{ inputs.tag }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mock work
+        env:
+          ME: '${{ inputs.track }}:check-linux-x64'
+          FAIL: ${{ inputs.fail }}
+        run: |
+          sleep 10
+          if [ "$FAIL" = "$ME" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "::error::$ME fails on attempt 1"; exit 1; fi
+          echo "$ME done, attempt $GITHUB_RUN_ATTEMPT"
+
+  desktop:
+    if: inputs.platform != 'linux-x64'
+    name: Check ${{ inputs.platform }} (${{ inputs.tag }}) on ${{ inputs.runner }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ inputs.runner == 'parallel-runner' && format('mock-check-{0}-{1}-{2}', inputs.tag, inputs.platform, github.run_id) || format('mock-runner-{0}', inputs.runner) }}
+      queue: max
+    steps:
+      - name: Mock work
+        env:
+          ME: '${{ inputs.track }}:check-${{ inputs.platform }}'
+          FAIL: ${{ inputs.fail }}
+        run: |
+          sleep 10
+          if [ "$FAIL" = "$ME" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "::error::$ME fails on attempt 1"; exit 1; fi
+          echo "$ME done, attempt $GITHUB_RUN_ATTEMPT"
