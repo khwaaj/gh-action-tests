@@ -1,0 +1,62 @@
+# Mock of chained track runs: each run builds one track, then starts the run
+# for the next track, whatever the build's result. See README.md.
+
+name: 'Mock: chain'
+
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        description: 'Comma-separated tracks still to run, this run builds the first one'
+        default: '1,2,3'
+      mode:
+        description: 'How this run builds (later runs always use ok)'
+        type: choice
+        options: [ok, fail, hang, stuck]
+        default: ok
+
+run-name: Mock chain ${{ inputs.order }} (${{ inputs.mode }})
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build track ${{ inputs.order }}
+    runs-on: ubuntu-latest
+    steps:
+      # ok: succeeds after a minute. fail: fails at once. hang: the step
+      # timeout stops it after 2 minutes. stuck: waits 30 minutes with no step
+      # timeout, to cancel by hand.
+      - name: Build
+        timeout-minutes: ${{ inputs.mode == 'hang' && 2 || 60 }}
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$MODE" in
+            ok) sleep 60 ;;
+            fail) echo "Failing on purpose"; exit 1 ;;
+            hang|stuck) sleep 1800 ;;
+          esac
+
+  next:
+    name: Start the next track
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ORDER: ${{ inputs.order }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          echo "Build result: $BUILD_RESULT"
+          rest="${ORDER#*,}"
+          if [ "$rest" = "$ORDER" ]; then
+            echo "Last track, nothing to start"
+            exit 0
+          fi
+          echo "Starting the run for $rest"
+          gh workflow run mock-chain.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f order="$rest" -f mode=ok

@@ -91,3 +91,24 @@ in a rerun. A rerun keeps the run's inputs, so set it when starting the batch:
 ```sh
 gh workflow run mock-batch.yml -f fail=2:slow-x64 -f rerun_wait=1800
 ```
+
+## Chain test
+
+Question: does a job with `if: always()` still run when its run is cancelled,
+so a chain of runs keeps going after a failed, timed-out or cancelled build?
+
+`.github/workflows/mock-chain.yml` builds the first track in `order`, then its
+`next` job (`if: always()`) starts the run for the rest of `order`. `mode` sets
+how the first run builds: `ok`, `fail`, `hang` (a 2 minute step timeout stops
+it) or `stuck` (waits 30 minutes, to cancel by hand). Later runs always use ok.
+
+```sh
+gh workflow run mock-chain.yml -f order=1,2 -f mode=ok
+gh workflow run mock-chain.yml -f order=1,2 -f mode=fail
+gh workflow run mock-chain.yml -f order=1,2 -f mode=hang
+gh workflow run mock-chain.yml -f order=1,2 -f mode=stuck   # then: gh run cancel <run id>
+gh workflow run mock-chain.yml -f order=1,2 -f mode=stuck   # then: gh run cancel --force <run id>
+```
+
+Expected from GitHub's docs: the run for track 2 starts in every case except
+the forced cancel.
